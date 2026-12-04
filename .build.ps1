@@ -19,6 +19,10 @@ param(
 
 # If invoked directly (not dot-sourced by Invoke-Build), hand off execution to Invoke-Build.
 if ($MyInvocation.InvocationName -ne '.') {
+    if (-not (Get-Command -Name Invoke-Build -ErrorAction SilentlyContinue)) {
+        throw 'Invoke-Build is required. Install it with Install-PSResource InvokeBuild -Scope CurrentUser and retry.'
+    }
+
     $Tasks = $PSBoundParameters['Tasks'] ?? $Tasks
     $forward = $PSBoundParameters.GetEnumerator() | ForEach-Object -Begin { $acc = @{} } -Process {
         Write-Host "Processing parameter: ${_}" -ForegroundColor Yellow
@@ -42,14 +46,19 @@ if ($PSVersionTable.PSVersion -lt [Version]'7.4') {
     throw "This build requires PowerShell 7.4+. Current: $($PSVersionTable.PSVersion). Use 'pwsh' and retry."
 }
 # Required dependencies validation (fail fast).
-'Microsoft.PowerShell.PSResourceGet', 'InvokeBuild', 'Pester', 'PSScriptAnalyzer', 'Microsoft.PowerShell.PlatyPS' | ForEach-Object {
-    if (-not (Get-Module -ListAvailable -Name $_ -ErrorAction SilentlyContinue)) {
-        $installCommand = $_ -eq 'Microsoft.PowerShell.PSResourceGet' ? "Install-Module $_" : "Install-PSResource $_"
+$requiredCommands = [ordered]@{
+    'Publish-PSResource' = 'Install-Module Microsoft.PowerShell.PSResourceGet'
+    'Invoke-Pester' = 'Install-PSResource Pester'
+    'Invoke-ScriptAnalyzer' = 'Install-PSResource PSScriptAnalyzer'
+    'Measure-PlatyPSMarkdown' = 'Install-PSResource Microsoft.PowerShell.PlatyPS'
+}
+foreach ($command in $requiredCommands.Keys) {
+    if (-not (Get-Command -Name $command -ErrorAction SilentlyContinue)) {
         throw @"
-${_} is required.
+${command} is required.
 
 Install then retry(sample command is CurrentUser scope to avoid requiring admin privileges):
-  $installCommand
+  $($requiredCommands[$command])
 "@
     }
 }
